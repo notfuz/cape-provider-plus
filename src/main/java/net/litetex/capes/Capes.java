@@ -6,6 +6,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -70,7 +72,9 @@ public class Capes
 	
 	private final Config config;
 	private final Consumer<Config> saveConfigFunc;
-	private final Map<String, CapeProvider> allProviders;
+	private final Path configDir;
+	// Copy-on-write: providers can be added/removed at runtime (My Capes)
+	private volatile Map<String, CapeProvider> allProviders;
 	private final Map<String, TextureResolver> allTextureResolvers;
 	private final Set<CapeProvider> autoActivatingProviders;
 	
@@ -94,6 +98,7 @@ public class Capes
 		final Supplier<ModMetadataProviderSupplier> modMetadataProviderSupplier,
 		final Map<String, TextureResolver> allTextureResolvers)
 	{
+		this.configDir = configDir;
 		this.config = config;
 		this.saveConfigFunc = saveConfigFunc;
 		this.allTextureResolvers = allTextureResolvers;
@@ -276,6 +281,34 @@ public class Capes
 	public Map<String, CapeProvider> getAllProviders()
 	{
 		return this.allProviders;
+	}
+	
+	public Path configDir()
+	{
+		return this.configDir;
+	}
+	
+	/**
+	 * Adds or replaces a provider at runtime.
+	 */
+	public synchronized void registerProvider(final CapeProvider provider)
+	{
+		final Map<String, CapeProvider> copy = new LinkedHashMap<>(this.allProviders);
+		copy.put(provider.id(), provider);
+		this.allProviders = Collections.unmodifiableMap(copy);
+	}
+	
+	public synchronized void unregisterProvider(final String providerId)
+	{
+		final Map<String, CapeProvider> copy = new LinkedHashMap<>(this.allProviders);
+		copy.remove(providerId);
+		this.allProviders = Collections.unmodifiableMap(copy);
+		
+		final Set<String> activeIds = new LinkedHashSet<>(this.config.getActiveProviderIds());
+		if(activeIds.remove(providerId))
+		{
+			this.config.setActiveProviderIds(activeIds);
+		}
 	}
 	
 	public Map<String, TextureResolver> getAllTextureResolvers()

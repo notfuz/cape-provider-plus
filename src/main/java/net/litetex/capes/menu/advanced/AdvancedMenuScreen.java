@@ -32,6 +32,17 @@ public class AdvancedMenuScreen extends OptionsSubScreen
 		final Config config = capes.config();
 		
 		this.list.addSmall(List.of(
+			CycleButton.onOffBuilder(config.isDebugLogging())
+				.withTooltip(_ -> Tooltip.create(Component.literal(
+					"Writes detailed cape loading information to logs/latest.log ([CP-DEBUG])")))
+				.create(
+					Component.literal("Debug logging"),
+					(btn, enabled) -> {
+						config.setDebugLogging(enabled);
+						capes.saveConfig();
+					})));
+		
+		this.list.addSmall(List.of(
 			CycleButton.onOffBuilder(config.isOnlyLoadForSelf())
 				.create(
 					Component.literal("Only load your cape"),

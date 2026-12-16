@@ -23,7 +23,7 @@ public interface CapeProvider
 	double DEFAULT_RATE_LIMIT_REQ_PER_SEC = 20;
 	double NO_RATE_LIMIT_REQ_PER_SEC = -1;
 	
-	int DEFAULT_MAX_DOWNLOAD_BYTES = 10_000_000; // 10 MB
+	int DEFAULT_MAX_DOWNLOAD_BYTES = 32_000_000; // 32 MB (HD/animated capes)
 	
 	String id();
 	
@@ -45,6 +45,15 @@ public interface CapeProvider
 	default String textureResolverId()
 	{
 		return null;
+	}
+	
+	/**
+	 * Can this provider show capes for players that are not "real" (offline-mode servers, version 3 UUIDs, NPCs)?
+	 * Only makes sense for providers that don't depend on the UUID of a real account (e.g. local providers).
+	 */
+	default boolean supportsOfflinePlayers()
+	{
+		return false;
 	}
 	
 	default boolean hasChangeCapeUrl()

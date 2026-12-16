@@ -12,10 +12,7 @@
     "SkinOptionsScreenMixin",
     "SkinTextureDownloaderMixin",
     "compat.minecraftcapes.MinecraftCapesConfigMixin",
-    "compat.skinshuffle.CapesCompatMixin",
-    "skin_body_access.ClientAssetDownloadedTextureMixin",
-    "skin_body_access.SkinManagerMixin",
-    "skin_body_access.SkinTextureDownloaderMixin"
+    "compat.skinshuffle.CapesCompatMixin"
   ],
   "injectors": {
     "defaultRequire": 1

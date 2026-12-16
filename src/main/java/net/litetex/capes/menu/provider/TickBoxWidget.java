@@ -28,7 +28,11 @@ public class TickBoxWidget extends AbstractWidget
 	}
 	
 	@Override
-	protected void extractWidgetRenderState(final GuiGraphicsExtractor graphics)
+	protected void extractWidgetRenderState(
+		final GuiGraphicsExtractor graphics,
+		final int mouseX,
+		final int mouseY,
+		final float delta)
 	{
 		final int x = this.getX();
 		final int y = this.getY();

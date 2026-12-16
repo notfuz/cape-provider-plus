@@ -32,6 +32,16 @@ public class RealPlayerValidator
 		return this.cache.computeIfAbsent(profile.id(), ignored -> this.checkReal(profile));
 	}
 	
+	/**
+	 * Offline-mode servers assign their own (name based) UUID, therefore also compare the name.
+	 */
+	public static boolean isSelf(final Minecraft client, final GameProfile profile)
+	{
+		return profile.id().equals(client.getUser().getProfileId())
+			|| client.isLocalPlayer(profile.id())
+			|| profile.name() != null && profile.name().equals(client.getUser().getName());
+	}
+	
 	private boolean checkReal(final GameProfile profile)
 	{
 		final ValidityState validityState = this.determineIfInvalid(Minecraft.getInstance(), profile);
@@ -49,7 +59,7 @@ public class RealPlayerValidator
 	private ValidityState determineIfInvalid(final Minecraft client, final GameProfile profile)
 	{
 		// The current player is always valid
-		if(profile.id().equals(client.getUser().getProfileId()))
+		if(isSelf(client, profile))
 		{
 			return ValidityState.SELF;
 		}

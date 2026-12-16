@@ -4,7 +4,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
@@ -12,7 +11,9 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
@@ -24,10 +25,9 @@ import net.litetex.capes.Capes;
 import net.litetex.capes.provider.CapeProvider;
 import net.litetex.capes.provider.ratelimit.CapeProviderRateLimits;
 import net.litetex.capes.util.collections.DiscardingQueue;
-import net.litetex.capes.util.collections.MaxSizedHashMapWithCallback;
+import net.litetex.capes.util.collections.MaxSizedHashMap;
 import net.minecraft.DefaultUncaughtExceptionHandlerWithName;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.Identifier;
 
 
 @SuppressWarnings("checkstyle:MagicNumber")
@@ -35,24 +35,23 @@ public class PlayerCapeHandlerManager
 {
 	private static final Logger LOG = LoggerFactory.getLogger(PlayerCapeHandlerManager.class);
 	
-	private final Capes capes;
-	private final boolean debugEnabled;
-	
-	private final PlayerCapeTextureManager capeTextureManager;
-	
 	private final ExecutorService loadExecutors;
 	
 	private final Map<UUID, PlayerCapeHandler> instances;
 	private final RealPlayerValidator realPlayerValidator;
+	// Newest load request per profile; older requests give up so quick clicking in the preview can't pile up
+	private final Map<UUID, AtomicLong> loadGenerations = new ConcurrentHashMap<>();
 	private final Map<Future<?>, UUID> submittedTasks = Collections.synchronizedMap(new WeakHashMap<>());
 	private final CapeProviderRateLimits capeProviderRateLimits = new CapeProviderRateLimits();
+	
+	private final Capes capes;
+	private final boolean debugEnabled;
 	
 	@SuppressWarnings("PMD.CollectionTypeMismatch")
 	public PlayerCapeHandlerManager(final Capes capes)
 	{
 		this.capes = capes;
 		this.debugEnabled = LOG.isDebugEnabled();
-		this.capeTextureManager = new PlayerCapeTextureManager();
 		
 		final int nThreads = Optional.ofNullable(capes.config().getLoadThreads())
 			.filter(x -> x > 0 && x < 1_000)
@@ -66,8 +65,9 @@ public class PlayerCapeHandlerManager
 				0L,
 				TimeUnit.MILLISECONDS,
 				new DiscardingQueue<>(
-					loadExecutorWorkQueueSize, r ->
-					LOG.warn("Overloaded - Discarded loading task for {}", this.submittedTasks.get(r))),
+					loadExecutorWorkQueueSize, r -> {
+					LOG.warn("Overloaded - Discarded loading task for {}", this.submittedTasks.get(r));
+				}),
 				new ThreadFactory()
 				{
 					private static final AtomicInteger COUNTER = new AtomicInteger(0);
@@ -83,15 +83,7 @@ public class PlayerCapeHandlerManager
 					}
 				});
 		
-		this.instances = Collections.synchronizedMap(new MaxSizedHashMapWithCallback<>(
-			capes.playerCacheSize(),
-			e -> {
-				final Set<Identifier> registeredTextureIds = e.getValue().registeredTextureIds();
-				if(registeredTextureIds != null)
-				{
-					this.capeTextureManager.unload(registeredTextureIds);
-				}
-			}));
+		this.instances = Collections.synchronizedMap(new MaxSizedHashMap<>(capes.playerCacheSize()));
 		this.realPlayerValidator = new RealPlayerValidator(
 			capes.playerCacheSize(),
 			capes.useRealPlayerOnlineValidation());
@@ -105,16 +97,11 @@ public class PlayerCapeHandlerManager
 	// Only use this when required to keep RAM consumption low!
 	public PlayerCapeHandler getOrCreateProfile(final GameProfile profile)
 	{
-		return this.instances.computeIfAbsent(
-			profile.id(), _ -> new PlayerCapeHandler(
-				this.capes,
-				this.capeTextureManager,
-				profile));
+		return this.instances.computeIfAbsent(profile.id(), ignored -> new PlayerCapeHandler(this.capes, profile));
 	}
 	
 	public void clearCache()
 	{
-		this.capeTextureManager.clear();
 		this.instances.clear();
 	}
 	
@@ -138,10 +125,12 @@ public class PlayerCapeHandlerManager
 			LOG.debug("onLoadTexture: {}/{} validate={}", profile.name(), profile.id(), validateProfile);
 		}
 		
+		final long generation = this.loadGenerations.computeIfAbsent(profile.id(), k -> new AtomicLong())
+			.incrementAndGet();
 		final Runnable runnable = () -> {
 			try
 			{
-				this.onLoadTextureInternalAsync(profile, validateProfile, capeProviders, onAfterLoaded);
+				this.onLoadTextureInternalAsync(profile, validateProfile, capeProviders, onAfterLoaded, generation);
 			}
 			catch(final Exception ex)
 			{
@@ -155,12 +144,25 @@ public class PlayerCapeHandlerManager
 		final GameProfile profile,
 		final boolean validateProfile,
 		final Collection<CapeProvider> capeProviders,
-		final Runnable onAfterLoaded)
+		final Runnable onAfterLoaded,
+		final long generation)
 	{
-		if(this.shouldOnlyLoadForSelfAndIsNotSelf(profile)
-			|| validateProfile && !capeProviders.isEmpty() && !this.realPlayerValidator.isReal(profile))
+		if(this.isStale(profile, generation) || this.shouldOnlyLoadForSelfAndIsNotSelf(profile))
 		{
 			return;
+		}
+		
+		Collection<CapeProvider> capeProvidersToUse = capeProviders;
+		if(validateProfile && !capeProviders.isEmpty() && !this.realPlayerValidator.isReal(profile))
+		{
+			// Offline-mode servers: only providers that don't need a real account can be used
+			capeProvidersToUse = capeProviders.stream()
+				.filter(CapeProvider::supportsOfflinePlayers)
+				.toList();
+			if(capeProvidersToUse.isEmpty())
+			{
+				return;
+			}
 		}
 		
 		final long startMs = this.debugEnabled ? System.currentTimeMillis() : 0;
@@ -170,14 +172,27 @@ public class PlayerCapeHandlerManager
 		// (e.g. in the preview screen) nothing gets mixed up
 		synchronized(handler)
 		{
+			if(this.isStale(profile, generation))
+			{
+				return;
+			}
 			handler.resetCape();
 			
-			final Optional<CapeProvider> optFoundCapeProvider = capeProviders.stream()
+			final Optional<CapeProvider> optFoundCapeProvider = capeProvidersToUse.stream()
 				.filter(cp -> {
+					if(this.isStale(profile, generation))
+					{
+						return false;
+					}
 					this.capeProviderRateLimits.waitForRateLimit(cp);
-					return handler.trySetCape(cp);
+					return !this.isStale(profile, generation) && handler.trySetCape(cp);
 				})
 				.findFirst();
+			
+			if(this.isStale(profile, generation))
+			{
+				return;
+			}
 			
 			if(this.debugEnabled)
 			{
@@ -205,9 +220,15 @@ public class PlayerCapeHandlerManager
 		}
 	}
 	
+	private boolean isStale(final GameProfile profile, final long generation)
+	{
+		final AtomicLong latest = this.loadGenerations.get(profile.id());
+		return latest != null && latest.get() != generation;
+	}
+	
 	private boolean shouldOnlyLoadForSelfAndIsNotSelf(final GameProfile profile)
 	{
 		return this.capes.config().isOnlyLoadForSelf()
-			&& !Minecraft.getInstance().isLocalPlayer(profile.id());
+			&& !RealPlayerValidator.isSelf(Minecraft.getInstance(), profile);
 	}
 }

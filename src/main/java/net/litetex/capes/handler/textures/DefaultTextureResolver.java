@@ -4,6 +4,8 @@ import java.io.IOException;
 
 import com.mojang.blaze3d.platform.NativeImage;
 
+import net.litetex.capes.util.CapeDebug;
+
 
 public class DefaultTextureResolver implements TextureResolver
 {
@@ -28,15 +30,12 @@ public class DefaultTextureResolver implements TextureResolver
 	{
 		try(final NativeImage img = NativeImage.read(imageData))
 		{
-			int imageWidth = 64;
-			int imageHeight = 32;
 			final int srcWidth = img.getWidth();
 			final int srcHeight = img.getHeight();
-			while(imageWidth < srcWidth || imageHeight < srcHeight)
-			{
-				imageWidth *= 2;
-				imageHeight *= 2;
-			}
+			CapeLimits.checkDimensions(srcWidth, srcHeight);
+			final int imageWidth = CapeLimits.sheetWidthFor(srcWidth, srcHeight);
+			final int imageHeight = imageWidth / 2;
+			CapeDebug.log("Resolved PNG cape {}x{} -> sheet {}x{}", srcWidth, srcHeight, imageWidth, imageHeight);
 			final NativeImage imgNew = new NativeImage(imageWidth, imageHeight, true);
 			for(int x = 0; x < srcWidth; x++)
 			{

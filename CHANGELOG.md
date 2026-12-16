@@ -1,5 +1,29 @@
-# 6.1.0
-* Updated to 26.4
+# 6.2.0 - Cape Provider Plus
+* Rebranded to **Cape Provider Plus** (same mod id), new README, `docs/BACKEND_PLAN.md`
+* HD capes up to 4096x2048 (2K works), memory limit for animated capes, download limit raised to 32 MB
+* Debug logging (Advanced menu / `-Dcapeprovider.debug=true`), cape info (size/frames) shown in My Capes
+* Added the PiCapes and SkinMC providers (from Cape Provider X by xsyanic)
+* Advanced settings now use [YetAnotherConfigLib](https://modrinth.com/mod/yacl) when it is installed (falls back to the built-in screen). The preview mannequin screens (Cape Options, My Capes) are unchanged
+* New built-in contributor cape (`src/main/resources/cape`, 128x64, aurora design matching the icon) for notfuz
+* Fix: clicking quickly through providers in the preview could leave the mannequin stuck on a stale result (only the newest request is processed now)
+* Fix: Debug logging toggle in the built-in Advanced screen was not saved
+* Fix: Cape Options button in the skin settings now uses the new icon
+* Added "My Capes" menu (button in the Cape Options)
+  * Drag and drop a `.png` or animated `.gif` cape into the window, name it and it is stored in `config/cape-provider/simple-custom/<name>/`
+  * Click a cape to wear it, `X` deletes it
+  * Capes added this way are only displayed for you
+* My Capes can also download a cape from a pasted link (GitHub "blob" links are converted to raw links)
+* Fix built-in LabyMod provider by switching to `dl.labymod.net/capes/<uuid>` (follows redirects)
+* Local providers: `cape.gif` is now supported next to `cape.png` (animated)
+* GIFs are now detected automatically for every provider
+* Fix GIFs without a `GraphicControlExtension` failing to load
+* Fix GIFs with a tiny/zero frame delay animating way too fast
+* Fix GIFs that are not 64x32 (or a multiple of it) being mapped incorrectly
+* Offline-mode servers:
+  * You are recognized by your name, so your capes load even though the server assigns a different UUID
+  * Remote providers (Mojang, LabyMod, ...) use your account's real UUID for you
+  * Local capes (My Capes) are also shown for offline players
+* New icon
 
 # 6.0.0
 * Sneaky Capes

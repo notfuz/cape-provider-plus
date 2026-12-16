@@ -21,9 +21,13 @@ import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import com.mojang.blaze3d.platform.NativeImage;
 
 import net.litetex.capes.handler.AnimatedNativeImageContainer;
+import net.litetex.capes.util.CapeDebug;
 
 
 /**
@@ -44,7 +48,11 @@ import net.litetex.capes.handler.AnimatedNativeImageContainer;
  */
 public class AnimatedGIFTextureResolver implements TextureResolver
 {
+	private static final Logger LOG = LoggerFactory.getLogger(AnimatedGIFTextureResolver.class);
+	
 	public static final String ID = "gif";
+	// 10 centiseconds
+	private static final int DEFAULT_DELAY_CS = 10;
 	
 	@Override
 	public String id()
@@ -58,6 +66,7 @@ public class AnimatedGIFTextureResolver implements TextureResolver
 		return true;
 	}
 	
+	@SuppressWarnings("checkstyle:MagicNumber")
 	@Override
 	public ResolvedTextureData resolve(final byte[] imageData, final boolean shouldOnlyResolveFirstFrame)
 		throws IOException
@@ -73,6 +82,31 @@ public class AnimatedGIFTextureResolver implements TextureResolver
 			}
 			
 			final MetadataInfo metadataInfo = this.resolveMetaDataInfo(reader.getStreamMetadata());
+			
+			final int gifWidth = metadataInfo.logicalScreenWidth() > 0
+				? metadataInfo.logicalScreenWidth()
+				: reader.getWidth(0);
+			final int gifHeight = metadataInfo.logicalScreenHeight() > 0
+				? metadataInfo.logicalScreenHeight()
+				: reader.getHeight(0);
+			CapeLimits.checkDimensions(gifWidth, gifHeight);
+			
+			// Frames live twice in RAM while decoding (BufferedImage + NativeImage) - don't blow it up
+			final int sheetWidth = CapeLimits.sheetWidthFor(gifWidth, gifHeight);
+			final long frameBytes = (long)sheetWidth * (sheetWidth / 2) * 4 * 2;
+			final int maxFrames = (int)Math.max(1, CapeLimits.MAX_ANIMATION_BYTES / frameBytes);
+			if(numImages > maxFrames)
+			{
+				LOG.warn(
+					"GIF has {} frames at {}x{}; only using the first {} to stay below the memory limit",
+					numImages,
+					gifWidth,
+					gifHeight,
+					maxFrames);
+				numImages = maxFrames;
+			}
+			CapeDebug.log("Resolved GIF cape {}x{}, {} frames, sheet {}x{}",
+				gifWidth, gifHeight, numImages, sheetWidth, sheetWidth / 2);
 			
 			final List<ImageFrame> imageFrames = this.resolveFrames(reader, metadataInfo, numImages);
 			
@@ -90,7 +124,16 @@ public class AnimatedGIFTextureResolver implements TextureResolver
 						final int width = image.getWidth();
 						final int height = image.getHeight();
 						
-						final NativeImage frame = new NativeImage(width, height, true);
+						// Capes are laid out on a 64x32 sheet (or a power of two multiple of it)
+						int frameSheetW = 64;
+						int frameSheetH = 32;
+						while(frameSheetW < width || frameSheetH < height)
+						{
+							frameSheetW *= 2;
+							frameSheetH *= 2;
+						}
+						
+						final NativeImage frame = new NativeImage(frameSheetW, frameSheetH, true);
 						for(int x = 0; x < width; x++)
 						{
 							for(int y = 0; y < height; y++)
@@ -232,10 +275,21 @@ public class AnimatedGIFTextureResolver implements TextureResolver
 	{
 		final IIOMetadataNode root =
 			(IIOMetadataNode)reader.getImageMetadata(frameIndex).getAsTree("javax_imageio_gif_image_1.0");
+		// Single-frame/simple GIFs don't have to contain a GraphicControlExtension
 		final IIOMetadataNode gce = (IIOMetadataNode)root.getElementsByTagName("GraphicControlExtension").item(0);
+		int delay = DEFAULT_DELAY_CS;
+		String disposal = "none";
+		if(gce != null)
+		{
+			delay = Integer.parseInt(gce.getAttribute("delayTime"));
+			disposal = gce.getAttribute("disposalMethod");
+		}
+		// Browsers treat 0/1 as "unspecified" and use 10cs; otherwise the animation would run unbearably fast
+		if(delay <= 1)
+		{
+			delay = DEFAULT_DELAY_CS;
+		}
 		final NodeList children = root.getChildNodes();
-		final int delay = Integer.parseInt(gce.getAttribute("delayTime"));
-		final String disposal = gce.getAttribute("disposalMethod");
 		int x = 0;
 		int y = 0;
 		for(int nodeIndex = 0; nodeIndex < children.getLength(); nodeIndex++)

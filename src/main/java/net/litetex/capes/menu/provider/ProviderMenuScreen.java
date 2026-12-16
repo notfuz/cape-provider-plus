@@ -1,7 +1,7 @@
 package net.litetex.capes.menu.provider;
 
 import net.litetex.capes.Capes;
-import net.litetex.capes.menu.advanced.AdvancedMenuScreen;
+import net.litetex.capes.menu.advanced.AdvancedScreens;
 import net.litetex.capes.ui.playerpreview.PreviewPlayerScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
@@ -17,11 +17,9 @@ public class ProviderMenuScreen extends PreviewPlayerScreen<ViewModel>
 {
 	public static final String CAPE_OPTIONS = "Cape Options";
 	
-	private boolean changedProvider;
-	
 	public ProviderMenuScreen(final Minecraft client, final Screen lastScreen)
 	{
-		super(client, lastScreen, CAPE_OPTIONS, new ViewModel(client.getGameProfile()));
+		super(client, lastScreen, CAPE_OPTIONS, new ViewModel());
 	}
 	
 	@Override
@@ -29,8 +27,13 @@ public class ProviderMenuScreen extends PreviewPlayerScreen<ViewModel>
 	{
 		final LinearLayout footerLayout = layout.addToFooter(LinearLayout.horizontal().spacing(8));
 		footerLayout.addChild(Button.builder(
+				Component.literal("My Capes"),
+				_ -> this.minecraft.setScreenAndShow(new MyCapesScreen(this.minecraft, this)))
+			.width(100)
+			.build());
+		footerLayout.addChild(Button.builder(
 				Component.literal("Advanced"),
-				_ -> this.minecraft.setScreenAndShow(new AdvancedMenuScreen(this, this.minecraft.options)))
+				_ -> this.minecraft.setScreenAndShow(AdvancedScreens.create(this)))
 			.build());
 		footerLayout.addChild(Button.builder(
 				CommonComponents.GUI_DONE,
@@ -46,10 +49,7 @@ public class ProviderMenuScreen extends PreviewPlayerScreen<ViewModel>
 			contentWidth,
 			this.layout.getContentHeight(),
 			this,
-			cp -> {
-				this.changedProvider = true;
-				this.viewModel.changeProviderTo(cp);
-			}
+			this.viewModel::changeProviderTo
 		));
 		providerListWidget.setPosition(DEFAULT_SPACING, contentY);
 		
@@ -64,11 +64,5 @@ public class ProviderMenuScreen extends PreviewPlayerScreen<ViewModel>
 	{
 		super.onClose();
 		Capes.instance().refreshIfMarked();
-		
-		if(this.changedProvider)
-		{
-			// Reset active providers for current PlayerHandler
-			Capes.instance().playerCapeHandlerManager().onLoadTexture(this.minecraft.getGameProfile());
-		}
 	}
 }

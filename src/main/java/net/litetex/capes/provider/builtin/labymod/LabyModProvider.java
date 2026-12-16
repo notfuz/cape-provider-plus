@@ -35,9 +35,8 @@ public class LabyModProvider implements CapeProvider
 	@Override
 	public String getBaseUrl(final GameProfile profile)
 	{
-		return "https://items.laby.net/00e8db8c-79b2-4158-88a7-7c2aa17121b3/textures/"
-			+ profile.id().toString()
-			+ ".png";
+		// Unofficial endpoint, redirects to laby.net/api/v3 (404 = no cape)
+		return "https://dl.labymod.net/capes/" + profile.id();
 	}
 	
 	@Override
@@ -46,6 +45,9 @@ public class LabyModProvider implements CapeProvider
 		final HttpRequest.Builder requestBuilder,
 		final GameProfile profile) throws IOException, InterruptedException
 	{
+		// dl.labymod.net redirects to laby.net/api/v3
+		clientBuilder.followRedirects(HttpClient.Redirect.NORMAL);
+		
 		final ResolvedTextureInfo resolvedTextureInfo =
 			CapeProvider.super.resolveTexture(clientBuilder, requestBuilder, profile);
 		
@@ -83,7 +85,7 @@ public class LabyModProvider implements CapeProvider
 	public List<AntiFeature> antiFeatures()
 	{
 		return List.of(
-			AntiFeatures.PAYMENT_TO_UNLOCK, // https://labymod.net/en/shop#cosmetics
+			AntiFeatures.PAYMENT_TO_UNLOCK_CAPE, // https://labymod.net/en/shop#cosmetics
 			AntiFeatures.EXPLICIT, // https://laby.net/cloaks contains content that violates EULA
 			AntiFeatures.OVERWRITES
 		);

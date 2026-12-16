@@ -16,6 +16,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import net.litetex.capes.handler.textures.AnimatedGIFTextureResolver;
 import net.litetex.capes.provider.custom.Owners;
 import net.litetex.capes.provider.custom.local.LocalCustomProvider;
 import net.litetex.capes.provider.custom.local.LocalCustomProviderConfig;
@@ -26,6 +27,8 @@ public final class SimpleFilesystemProviders
 	private static final Logger LOG = LoggerFactory.getLogger(SimpleFilesystemProviders.class);
 	
 	public static final String CAPE_FILE_NAME = "cape.png";
+	public static final String ANIMATED_CAPE_FILE_NAME = "cape.gif";
+	public static final String NAME_FILE_NAME = "name.txt";
 	public static final String OWNER_FILE_NAME = "owners.txt";
 	
 	public static Set<LocalCustomProvider> createFsProviders(final Path modConfigDir)
@@ -74,10 +77,17 @@ public final class SimpleFilesystemProviders
 		final String name,
 		final Path path)
 	{
-		final Path capeFile = path.resolve(CAPE_FILE_NAME);
+		Path capeFile = path.resolve(CAPE_FILE_NAME);
+		String textureResolverId = null;
 		if(!Files.exists(capeFile))
 		{
-			return null;
+			// Animated cape
+			capeFile = path.resolve(ANIMATED_CAPE_FILE_NAME);
+			textureResolverId = AnimatedGIFTextureResolver.ID;
+			if(!Files.exists(capeFile))
+			{
+				return null;
+			}
 		}
 		
 		final byte[] capeTexture;
@@ -96,13 +106,14 @@ public final class SimpleFilesystemProviders
 			getNameOverride(path).orElse(name) + " (Local)",
 			null,
 			getOwners(path),
-			capeTexture
+			capeTexture,
+			textureResolverId
 		);
 	}
 	
-	private static Optional<String> getNameOverride(final Path path)
+	public static Optional<String> getNameOverride(final Path path)
 	{
-		final Path nameFile = path.resolve("name.txt");
+		final Path nameFile = path.resolve(NAME_FILE_NAME);
 		if(Files.exists(nameFile))
 		{
 			try

@@ -10,15 +10,14 @@ import java.net.http.HttpRequest;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,12 +26,16 @@ import com.mojang.blaze3d.platform.NativeImage;
 
 import net.litetex.capes.Capes;
 import net.litetex.capes.config.AnimatedCapesHandling;
+import net.litetex.capes.handler.textures.AnimatedGIFTextureResolver;
 import net.litetex.capes.handler.textures.DefaultTextureResolver;
 import net.litetex.capes.handler.textures.TextureResolver;
 import net.litetex.capes.provider.CapeProvider;
 import net.litetex.capes.provider.ResolvedTextureInfo;
+import net.litetex.capes.util.CapeDebug;
 import net.litetex.capes.util.CapeProviderTextureAsset;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.resources.Identifier;
 
@@ -43,21 +46,36 @@ public class PlayerCapeHandler
 	private static final Logger LOG = LoggerFactory.getLogger(PlayerCapeHandler.class);
 	
 	private final Capes capes;
-	private final PlayerCapeTextureManager capeTextureManager;
 	private final GameProfile profile;
+	// Profile used for provider lookups (differs from profile when on offline-mode servers)
+	private final GameProfile lookupProfile;
 	
-	private Set<Identifier> registeredTextureIds;
 	private Optional<TextureProvider> optTextureProvider = Optional.empty();
 	private boolean hasElytraTexture = true;
 	
-	public PlayerCapeHandler(
-		final Capes capes,
-		final PlayerCapeTextureManager capeTextureManager,
-		final GameProfile profile)
+	public PlayerCapeHandler(final Capes capes, final GameProfile profile)
 	{
 		this.capes = capes;
-		this.capeTextureManager = capeTextureManager;
 		this.profile = profile;
+		this.lookupProfile = determineLookupProfile(profile);
+	}
+	
+	/**
+	 * On offline-mode servers the server assigns a name based UUID to the current player.
+	 * Providers (Mojang, LabyMod, ...) know the real UUID of the account, so use that one.
+	 */
+	private static GameProfile determineLookupProfile(final GameProfile profile)
+	{
+		final Minecraft client = Minecraft.getInstance();
+		if(client.getUser() != null
+			&& client.getUser().getProfileId() != null
+			&& !profile.id().equals(client.getUser().getProfileId())
+			&& profile.name() != null
+			&& profile.name().equals(client.getUser().getName()))
+		{
+			return new GameProfile(client.getUser().getProfileId(), profile.name());
+		}
+		return profile;
 	}
 	
 	public Optional<TextureProvider> capeTextureProvider()
@@ -83,7 +101,7 @@ public class PlayerCapeHandler
 	
 	public boolean trySetCape(final CapeProvider capeProvider)
 	{
-		final String url = capeProvider.getBaseUrl(this.profile);
+		final String url = capeProvider.getBaseUrl(this.lookupProfile);
 		if(url == null)
 		{
 			return false;
@@ -103,7 +121,7 @@ public class PlayerCapeHandler
 				.header("User-Agent", "CP");
 			
 			final ResolvedTextureInfo resolvedTextureInfo =
-				capeProvider.resolveTexture(clientBuilder, requestBuilder, this.profile);
+				capeProvider.resolveTexture(clientBuilder, requestBuilder, this.lookupProfile);
 			if(resolvedTextureInfo == null || resolvedTextureInfo.imageBytes() == null)
 			{
 				return false;
@@ -115,7 +133,16 @@ public class PlayerCapeHandler
 			}
 			
 			final TextureResolver textureResolver = this.capes.getAllTextureResolvers()
-				.getOrDefault(resolvedTextureInfo.textureResolverId(), DefaultTextureResolver.INSTANCE);
+				.getOrDefault(
+					determineTextureResolverId(resolvedTextureInfo),
+					DefaultTextureResolver.INSTANCE);
+			
+			CapeDebug.log(
+				"{}: provider={} resolver={} bytes={}",
+				this.profile.name(),
+				capeProvider.id(),
+				textureResolver.id(),
+				resolvedTextureInfo.imageBytes().length);
 			
 			final AnimatedCapesHandling animatedCapesHandling = this.animatedCapesHandling();
 			if(textureResolver.animated() && animatedCapesHandling == AnimatedCapesHandling.OFF)
@@ -144,6 +171,32 @@ public class PlayerCapeHandler
 		
 		this.resetCape();
 		return false;
+	}
+	
+	/**
+	 * Uses the resolver requested by the provider; if there is none, GIF files are detected by their header so every
+	 * provider (remote, local, mods) can serve animated GIF capes without extra configuration.
+	 */
+	private static String determineTextureResolverId(final ResolvedTextureInfo info)
+	{
+		final String requested = info.textureResolverId();
+		if(requested != null && !requested.isEmpty())
+		{
+			return requested;
+		}
+		
+		final byte[] bytes = info.imageBytes();
+		// "GIF87a" / "GIF89a"
+		if(bytes != null
+			&& bytes.length > 6
+			&& bytes[0] == 'G'
+			&& bytes[1] == 'I'
+			&& bytes[2] == 'F'
+			&& bytes[3] == '8')
+		{
+			return AnimatedGIFTextureResolver.ID;
+		}
+		return requested;
 	}
 	
 	private HttpClient.Builder createBuilder()
@@ -238,28 +291,29 @@ public class PlayerCapeHandler
 			return Optional.empty();
 		}
 		
-		this.storeRegisteredTextureIds(texturesToRegister);
-		this.capeTextureManager.registerTextures(texturesToRegister);
+		final TextureManager textureManager = Minecraft.getInstance().getTextureManager();
+		// Do texturing work NOT on Render thread
+		CompletableFuture.runAsync(
+				() -> texturesToRegister.forEach(t ->
+					textureManager.register(
+						t.identifier(),
+						new DynamicTexture(t.identifier()::toString, t.image()))),
+				Minecraft.getInstance())
+			.exceptionally(ex -> {
+				LOG.warn("Failed to register textures", ex);
+				return null;
+			});
 		
 		return Optional.of(texturesToRegister.size() == 1
 			? new DefaultTextureProvider(texturesToRegister.getFirst().identifier())
 			: new AnimatedTextureProvider(texturesToRegister));
 	}
 	
-	private void storeRegisteredTextureIds(final List<TextureToRegister> texturesToRegister)
-	{
-		if(this.registeredTextureIds == null)
-		{
-			this.registeredTextureIds = new HashSet<>();
-		}
-		texturesToRegister.stream().map(TextureToRegister::identifier).forEach(this.registeredTextureIds::add);
-	}
-	
 	record TextureToRegister(
 		Identifier identifier,
 		NativeImage image,
 		int delayMs
-	) implements PlayerCapeTextureManager.TextureToRegister
+	)
 	{
 		TextureToRegister(final Identifier identifier, final NativeImage image)
 		{
@@ -278,12 +332,6 @@ public class PlayerCapeHandler
 	}
 	
 	// region Getter
-	
-	@Nullable
-	Set<Identifier> registeredTextureIds()
-	{
-		return this.registeredTextureIds;
-	}
 	
 	public UUID uuid()
 	{

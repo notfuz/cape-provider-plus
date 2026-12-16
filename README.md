@@ -1,120 +1,209 @@
-<!-- modrinth_exclude.start -->
+# Cape Provider Plus
 
-[![Version](https://img.shields.io/modrinth/v/cape-provider)](https://modrinth.com/mod/cape-provider)
-[![Build](https://img.shields.io/github/actions/workflow/status/litetex-oss/mcm-cape-provider/check-build.yml?branch=dev)](https://github.com/litetex-oss/mcm-cape-provider/actions/workflows/check-build.yml?query=branch%3Adev)
+<img align="right" src="src/main/resources/assets/icon.png" width="192" />
 
-# Cape Provider
+**An all-in-one cape mod for Fabric.**
 
-<!-- modrinth_exclude.end -->
+Cape Provider Plus brings together capes from multiple providers while giving you the ability to use your own custom capes. It supports animated GIFs, high-resolution textures up to 4096x2048, custom cape providers, and offline-mode servers.
 
-<img align="right" src="https://raw.githubusercontent.com/litetex-oss/mcm-cape-provider/refs/heads/dev/src/main/resources/assets/icon.png" width=192 />
+Cape Provider Plus is a fork of [Cape Provider](https://github.com/litetex-oss/mcm-cape-provider) by litetex, which is itself a rework of the [Capes](https://github.com/CaelTheColher/Capes) mod.
 
-Provides you with capes!
+It retains the original mod ID (`cape-provider`) and therefore replaces Cape Provider and Cape Provider X. Do not install these mods alongside Cape Provider Plus.
 
-You can choose from various providers or add your own.
+## Features
 
-Improved/Reworked version of the ["Capes" mod](https://github.com/CaelTheColher/Capes):
-* Improved and easier cape provider integration
-* Allows ordering providers
-* Support for custom providers
-* More options to fine tune how capes are applied
-* Written only in Java (no Kotlin needed)
-* Various fixes and improvements
+| Feature | Description |
+|---|---|
+| **Custom Capes** | Import your own `.png` and `.gif` capes through the My Capes menu. Drag and drop files, assign display names, switch between capes, and remove them whenever you like. |
+| **Remote Capes** | Add capes directly from URLs. GitHub raw links and regular GitHub blob links are supported. |
+| **Animated Capes** | GIF support across custom capes and cape providers, with additional handling for missing timing information, inconsistent animation speeds, and unusual dimensions. |
+| **High-Resolution Capes** | Supports cape textures up to 4096x2048, including animated textures with memory limits to prevent excessive RAM usage. |
+| **Multiple Providers** | Includes Mojang, OptiFine, MinecraftCapes, LabyMod, Cosmetica, Sneaky Capes, PiCapes, and SkinMC. Providers can be enabled, disabled, and reordered individually. |
+| **Offline-Mode Support** | Cape rendering also works on offline-mode servers. Players are identified by username, and locally configured capes can be displayed for offline players. |
+| **Debug Logging** | Optional diagnostic logging provides information about providers, texture resolution, image dimensions, and animation frames. |
+| **Developer Support** | Supports simple local providers, configurable remote providers, mod-integrated capes, and a programmatic API. |
 
-### Creating a custom cape provider
+## Installation
 
-<img align="right" src="https://raw.githubusercontent.com/litetex-oss/mcm-cape-provider/refs/heads/dev/assets/config-2.avif" width=360 />
+1. Install [Fabric Loader](https://fabricmc.net/) and [Fabric API](https://modrinth.com/mod/fabric-api).
+2. Download Cape Provider Plus and place the JAR file in your `mods` directory.
+3. Launch Minecraft.
+4. Open **Options → Skin Customization → Cape Options** or access the configuration through Mod Menu.
+5. Open **My Capes** to import your own cape.
 
-The mod provides many different ways how a provider can be added.
+[Mod Menu](https://modrinth.com/mod/modmenu) and [YetAnotherConfigLib](https://modrinth.com/mod/yacl) are optional dependencies that provide an improved configuration experience.
 
-The following possibilities are sorted by simplicity:
+## Configuration and Storage
 
-#### Simple Local Provider
+Cape Provider Plus stores its configuration and custom cape files in:
 
-> Recommended for:
-> * Users that just want a customizable cape 
-> * Modpacks (using `config/cape-provider/simple-custom`)
+```text
+config/cape-provider/
+├── config.json
+└── simple-custom/
+    └── <cape-name>/
+        ├── cape.png
+        ├── cape.gif
+        ├── name.txt
+        └── owners.txt
+```
 
-The simplest way to display a cape is by going into the `config/cape-provider` directory and creating a cape texture file named `cape.png`.
+- `config.json` contains the mod's configuration and provider settings.
+- `simple-custom/` contains locally configured cape providers.
+- `cape.png` or `cape.gif` contains the cape texture.
+- `name.txt` defines the cape's display name.
+- `owners.txt` specifies which players can use the cape.
 
-Additionally there are the following optional files:
-* `owners.txt` - Determines which player names or UUIDs will get the cape displayed. If this file is not present then all players will display with the cape.
-* `name.txt` - To override the display name of the provider
+Custom capes imported through My Capes are automatically stored in this directory.
 
-You can also add more providers by creating corresponding directories in `config/cape-provider/simple-custom`.<br/>Example: `config/cape-provider/simple-custom/my-super-cool-provider/cape.png`
+## High-Resolution and Animated Capes
 
-#### Remote Provider in configuration
+Cape Provider Plus supports both standard and high-resolution cape textures, as well as animated GIFs.
 
-> Recommended for:
-> * Users that want to add a custom remote provider
+### Texture Requirements
 
-This demo showcases how to apply the capes inside [``custom-cape-demo``](https://github.com/litetex-oss/mcm-cape-provider/tree/dev/custom-cape-demo).
+- Static PNG textures must follow the standard 64x32 cape layout or a scaled equivalent.
+- Supported dimensions include 128x64, 256x128, 512x256, 1024x512, and 2048x1024.
+- Classic 46x22 OptiFine capes are automatically adapted to the standard cape layout.
+- Maximum texture dimensions are 4096x2048.
+- Individual texture files must not exceed 32 MB.
 
-1. Open the config file located in ``config/cape-provider/config.json``
-2. In the ``remoteCustomProviders`` section add the following entry:
-    ```jsonc
-    {
-      "id": "cp1",
-      "name": "CustomProvider1",
-      // You can replace uuid with $id, $name or $idNoHyphen to customize the cape per Player
-      "uriTemplate": "https://raw.githubusercontent.com/litetex-oss/mcm-cape-provider/refs/heads/dev/custom-cape-demo/uuid.png"
-    }
-    ```
-    <details><summary>Example for SkinMC</summary>
+Animated textures are subject to an additional memory limit of 256 MB for decoded animation frames. If an animation exceeds this limit, excess frames are discarded and a warning is written to the log.
 
-    ```jsonc
-    {
-      "id": "skinmc",
-      "name": "SkinMC",
-      "uriTemplate": "https://skinmc.net/api/v1/skinmcCape/$id"
-    }
-    ```
+For high-resolution animated capes, smaller frame counts are recommended. Stacked PNG sprite textures can also be used as an alternative to GIFs.
 
-    </details>
-3. Restart the game and activate the provider
+## Credits
 
-For more details have a look at [RemoteCustomProvider](https://github.com/litetex-oss/mcm-cape-provider/tree/dev/src/main/java/net/litetex/capes/provider/custom/remote/RemoteCustomProvider.java) and [RemoteCustomProviderConfig](https://github.com/litetex-oss/mcm-cape-provider/tree/dev/src/main/java/net/litetex/capes/provider/custom/remote/RemoteCustomProviderConfig.java)
+**Cape Provider Plus**
+- **notfuz** - Development, custom cape management, GIF and HD texture support, offline-mode support and project branding.
 
-NOTE: Texture resolvers can be selected using the `textureResolverId` attribute (see below for details).
+**Original projects and contributors**
+- [litetex](https://github.com/litetex-oss) - Original Cape Provider project and foundational implementation.
+- [Cael](https://github.com/CaelTheColher) and the [Capes contributors](https://github.com/CaelTheColher/Capes) - Original Capes mod.
+- [xsyanic](https://github.com/xsyanic) - [Cape Provider X](https://github.com/picapes/cape-provider-x), including PiCapes and SkinMC provider integrations.
 
-#### via Mods
+Licensed under [LGPL-2.1-or-later](LICENSE).
 
-> Recommended for:
-> * Mods
+---
 
-If you are a mod developer and want to e.g. display a cape for supporters or contributors of your mod, you can provide it using the mod's resources and/or metadata in ``fabric.mod.json``.
-The overall behavior is similar to how [``modmenu``](https://github.com/TerraformersMC/ModMenu?tab=readme-ov-file#fabric-metadata-api) handles this.
+## Creating a Custom Cape Provider
 
-##### Local/Simple (Recommended)
+Cape Provider Plus supports several approaches to adding custom cape providers. These range from simple local textures to remote providers and integrations implemented by other mods.
 
-This approach requires no network communication and is the recommended way.
-It works by reading metadata and resources from the `cape` directory.
+The following sections are ordered from the simplest approach to the most advanced.
 
-Here is an example:
-1. Add the following mod metadata:
-    ``fabric.mod.json``
-    ```json5
-    {
-      ...
-      "custom": {
-        "cape": "Contributors"
-      }
-    }
-    ```
-2. Create a `cape` directory inside `resources`
-3. Add the cape texture in `cape/cape.png`
-4. Add the players that should be given the cape in `cape/owners.txt` with their UUIDs or names
+### 1. Simple Local Provider
 
-<details><summary>Note: There is also a more detailed variant</summary>
+**Recommended for:**
+- Players who want to add custom capes locally.
+- Modpacks that distribute custom cape configurations.
 
-``fabric.mod.json``
+The simplest way to create a cape provider is to place a cape texture inside the `config/cape-provider` directory.
+
+Create a `cape.png` file in the directory, or use `cape.gif` for an animated cape.
+
+The following optional files are also supported:
+
+- `owners.txt` - Restricts the cape to specific player names or UUIDs. If omitted, the cape is available to everyone.
+- `name.txt` - Sets a custom display name for the provider.
+
+You can also use the **My Capes** interface to import and manage custom capes without manually creating these files.
+
+For additional providers, create separate directories inside:
+
+```text
+config/cape-provider/simple-custom/
+```
+
+For example:
+
+```text
+config/cape-provider/simple-custom/my-custom-cape/
+└── cape.png
+```
+
+### 2. Remote Provider Configuration
+
+**Recommended for:**
+- Players who want to retrieve capes from a remote URL.
+- Developers hosting their own cape textures.
+
+Remote providers can be configured through `config/cape-provider/config.json`.
+
+Add an entry to the `remoteCustomProviders` section:
+
+```jsonc
+{
+  "id": "cp1",
+  "name": "CustomProvider1",
+  "uriTemplate": "https://raw.githubusercontent.com/litetex-oss/mcm-cape-provider/refs/heads/dev/custom-cape-demo/uuid.png"
+}
+```
+
+The URL template supports player-specific variables, allowing different players to receive different cape textures.
+
+Supported variables include:
+
+- `$id`
+- `$name`
+- `$idNoHyphen`
+- `$uuid`
+
+For example, the following configuration retrieves capes from SkinMC:
+
+```jsonc
+{
+  "id": "skinmc",
+  "name": "SkinMC",
+  "uriTemplate": "https://skinmc.net/api/v1/skinmcCape/$id"
+}
+```
+
+After editing the configuration, restart Minecraft and enable the provider in the cape settings.
+
+For implementation details, see:
+- [RemoteCustomProvider](https://github.com/litetex-oss/mcm-cape-provider/tree/dev/src/main/java/net/litetex/capes/provider/custom/remote/RemoteCustomProvider.java)
+- [RemoteCustomProviderConfig](https://github.com/litetex-oss/mcm-cape-provider/tree/dev/src/main/java/net/litetex/capes/provider/custom/remote/RemoteCustomProviderConfig.java)
+
+Texture resolvers can also be specified using the `textureResolverId` attribute.
+
+### 3. Mod Integration
+
+**Recommended for:**
+- Mod developers who want to distribute capes for contributors, supporters, or community members.
+
+Other Fabric mods can register custom cape providers through their resources and `fabric.mod.json` metadata.
+
+This approach is similar to how [Mod Menu](https://github.com/TerraformersMC/ModMenu) handles mod metadata.
+
+#### Local Provider (Recommended)
+
+Local providers are the recommended approach because they do not require network communication.
+
+To implement one:
+
+1. Add the following metadata to your `fabric.mod.json`:
+
+```json5
+{
+  "custom": {
+    "cape": "Contributors"
+  }
+}
+```
+
+2. Create a `cape` directory inside your mod's resources.
+3. Place your cape texture at `cape/cape.png`.
+4. Create an `owners.txt` file containing the UUIDs or usernames of players who should receive the cape.
+
+A more detailed configuration is also available:
+
 ```json5
 {
   "custom": {
     "cape": {
       "name-extra": "Contributors",
       "owners": {
-        // You can also used UUIDs
         "names": [
           "Notch"
         ]
@@ -124,73 +213,84 @@ Here is an example:
 }
 ```
 
-</details>
+UUIDs can also be used instead of player names.
 
-The mod uses this strategy itself. See the [`fabric.mod.json`](https://github.com/litetex-oss/mcm-cape-provider/tree/dev/src/main/resources/fabric.mod.json) or [`cape` directory](https://github.com/litetex-oss/mcm-cape-provider/tree/dev/src/main/resources/cape) for details.
+Cape Provider Plus uses this approach internally. Refer to its [fabric.mod.json](https://github.com/litetex-oss/mcm-cape-provider/tree/dev/src/main/resources/fabric.mod.json) and [cape resources](https://github.com/litetex-oss/mcm-cape-provider/tree/dev/src/main/resources/cape) for reference.
 
-##### Remote
+#### Remote Provider
 
-Here's an example implementation that shows how a remote cape provider can be added:
+Mods can also register remote cape providers directly through their metadata.
 
-``fabric.mod.json``
+A basic implementation looks like this:
+
 ```json5
 {
-  ...
   "custom": {
     "cape": "https://raw.githubusercontent.com/litetex-oss/mcm-cape-provider/refs/heads/dev/custom-cape-demo/uuid.png"
   }
 }
 ```
 
-<details><summary>Here's a more detailed variant</summary>
+A more configurable implementation is available:
 
-``fabric.mod.json``
 ```json5
 {
   "custom": {
     "cape": {
-      // Gives everyone a christmas cape
-      // You can also use variables here, like $uuid. See above for more details
-      // You may have to escape the $ with \ or you can alternatively use § instead of $
-      // Alternative: "uriTemplate"
-      "url": "https://example.org/textures/§uuid.png",
+      "url": "https://example.org/textures/$uuid.png",
       "changeCapeUrl": "https://...",
-      "rateLimitedReqPerSec": 20 // Default is 20
+      "rateLimitedReqPerSec": 20
     }
   }
 }
 ```
 
-</details>
+The `url` field supports player-specific variables, including `$uuid`. The `rateLimitedReqPerSec` property controls the request rate and defaults to 20.
 
-#### Programmatic
+If using `$` in a URL template causes parsing issues, it can be escaped with `\` or replaced with `§`.
 
-You can also create a [programmatic cape provider](https://github.com/litetex-oss/mcm-cape-provider/tree/dev/docs/PROGRAMMATIC_PROVIDER.md).
+For further configuration options, see the remote provider documentation.
 
-### Further notes
+### 4. Programmatic Provider
 
-#### Maximum size
+For more advanced integrations, developers can implement a provider programmatically using the mod's API.
 
-Images/Textures should not exceed 10MB. Otherwise they might be ignored.
+See the [Programmatic Provider documentation](https://github.com/litetex-oss/mcm-cape-provider/tree/dev/docs/PROGRAMMATIC_PROVIDER.md) for implementation details.
 
-#### Texture resolvers / Animated textures
+## Additional Information
 
-The following resolvers are currently built-in:
+### Texture Limits
 
-| Resolver-ID | Animated | Format | Example | Notes |
-| --- | --- | --- | --- | --- |
-| `default` / null | ❌ | [PNG](https://de.wikipedia.org/wiki/Portable_Network_Graphics) | [uuid.png](https://raw.githubusercontent.com/litetex-oss/mcm-cape-provider/refs/heads/dev/custom-cape-demo/uuid.png) | |
-| `sprite` | ✔ | Stacked [PNG](https://de.wikipedia.org/wiki/Portable_Network_Graphics) | [animated.png](https://raw.githubusercontent.com/litetex-oss/mcm-cape-provider/refs/heads/dev/custom-cape-demo/animated.png) | |
-| `gif` | ✔ | [GIF](https://de.wikipedia.org/wiki/Graphics_Interchange_Format) | [animated.gif](https://raw.githubusercontent.com/litetex-oss/mcm-cape-provider/refs/heads/dev/custom-cape-demo/animated.gif) | _Usage not recommended_<br/>GIFs require more resources when compared to more modern formats like PNG. |
+Cape textures must not exceed the following limits:
 
-Please note that animated textures can be frozen or completely disabled in the settings.
+| Property | Limit |
+|---|---|
+| Maximum dimensions | 4096x2048 |
+| Maximum file size | 32 MB |
+| Animated frame memory | 256 MB |
+
+Textures exceeding the supported limits are ignored, with additional information available in the game log.
+
+### Texture Resolvers
+
+Cape Provider Plus includes several built-in texture resolvers for handling static and animated cape textures.
+
+| Resolver ID | Animation | Format | Example |
+|---|---|---|---|
+| `default` / `null` | No | PNG | [Static cape](https://raw.githubusercontent.com/litetex-oss/mcm-cape-provider/refs/heads/dev/custom-cape-demo/uuid.png) |
+| `sprite` | Yes | Stacked PNG | [Animated cape](https://raw.githubusercontent.com/litetex-oss/mcm-cape-provider/refs/heads/dev/custom-cape-demo/animated.png) |
+| `gif` | Yes | GIF | [Animated GIF](https://raw.githubusercontent.com/litetex-oss/mcm-cape-provider/refs/heads/dev/custom-cape-demo/animated.gif) |
+
+GIF textures are detected automatically through their file headers, so a resolver ID does not need to be specified.
+
+Stacked PNG sprites generally use less memory than equivalent GIF animations and can be a better choice for more demanding textures.
+
+Animated textures can also be paused or disabled through the mod's configuration.
 
 <!-- modrinth_exclude.start -->
 
-## Installation
-[Installation guide for the latest release](https://github.com/litetex-oss/mcm-cape-provider/releases/latest#Installation)
-
 ## Contributing
-See the [contributing guide](./CONTRIBUTING.md) for detailed instructions on how to get started with our project.
+
+Contributions are welcome. See the [contributing guide](CONTRIBUTING.md) for information about development setup, project structure, and contribution guidelines.
 
 <!-- modrinth_exclude.end -->

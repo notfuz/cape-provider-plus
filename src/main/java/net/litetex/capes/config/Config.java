@@ -36,6 +36,7 @@ public class Config
 	private Integer loadThreads;
 	private Integer playerCacheSize;
 	private Boolean useRealPlayerOnlineValidation;
+	private boolean debugLogging;
 	
 	private Integer textureCacheDeleteUnusedDays;
 	private Integer textureCacheMaxSize;
@@ -60,6 +61,7 @@ public class Config
 		this.setLoadThreads(null);
 		this.setPlayerCacheSize(null);
 		this.setUseRealPlayerOnlineValidation(null);
+		this.setDebugLogging(false);
 		
 		this.setTextureCacheDeleteUnusedDays(null);
 		this.setTextureCacheMaxSize(null);
@@ -102,6 +104,16 @@ public class Config
 	public void setOnlyLoadForSelf(final boolean onlyLoadForSelf)
 	{
 		this.onlyLoadForSelf = onlyLoadForSelf;
+	}
+	
+	public boolean isDebugLogging()
+	{
+		return this.debugLogging;
+	}
+	
+	public void setDebugLogging(final boolean debugLogging)
+	{
+		this.debugLogging = debugLogging;
 	}
 	
 	public boolean isEnableElytraTexture()

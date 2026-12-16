@@ -48,7 +48,11 @@ public class PlayerDisplayWidget extends SimplifiedPlayerSkinWidget
 	}
 	
 	@Override
-	protected void extractWidgetRenderState(final GuiGraphicsExtractor graphics)
+	protected void extractWidgetRenderState(
+		final GuiGraphicsExtractor graphics,
+		final int mouseX,
+		final int mouseY,
+		final float deltaTicks)
 	{
 		final PlayerDisplayGuiPayload payload = this.payloadSupplier.get();
 		

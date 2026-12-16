@@ -14,6 +14,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.authlib.GameProfile;
 
 import net.litetex.capes.Capes;
+import net.litetex.capes.handler.RealPlayerValidator;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.world.entity.player.PlayerSkin;
@@ -27,7 +28,7 @@ public abstract class PlayerListEntryMixin
 		final GameProfile profile,
 		final CallbackInfoReturnable<Supplier<PlayerSkin>> cir)
 	{
-		if(!Capes.instance().config().isOnlyLoadForSelf() || Minecraft.getInstance().isLocalPlayer(profile.id()))
+		if(!Capes.instance().config().isOnlyLoadForSelf() || RealPlayerValidator.isSelf(Minecraft.getInstance(), profile))
 		{
 			Capes.instance().textureLoadThrottler().loadIfRequired(profile);
 		}
